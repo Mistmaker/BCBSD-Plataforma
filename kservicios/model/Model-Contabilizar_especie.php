@@ -71,7 +71,20 @@ class proceso{
          anio ='.$this->bd->sqlvalue_inyeccion($anio ,true).' and
          mes='.$this->bd->sqlvalue_inyeccion($mes ,true)
         );
- 
+
+        // consolidado del día: no se filtra por cajero
+        $cajero = '';
+        $parte  = '';
+
+        // Ventas registradas pero no enviadas a pago (estado E): el cierre de caja las cuenta,
+        // pero la contabilización solo toma las cobradas (estado P). Si se contabiliza así,
+        // la caja queda descuadrada; se pide completarlas o anularlas antes.
+        $pendientes = $this->especies_sin_envio($fecha);
+        if (count($pendientes) > 0) {
+            echo $this->mensaje_pendientes($fecha, $pendientes);
+            return;
+        }
+
        $valida_emision =   $this->existe_emision($cajero,$fecha);
 
 
@@ -181,12 +194,6 @@ class proceso{
         
         
         
-        $principal = 'N';
-        
-        if ( trim($datos["partida_enlace"]) == 'gasto'){
-            $principal = 'S';
-        }
-
         //---------- emision de datos
             $sqlEmi = "SELECT    cxcobrar, cuenta_ing, partidaa, cxcobrar_aa, cuenta_aa,sum(total) as total
             FROM rentas.view_contabilizacion_espe
@@ -250,6 +257,10 @@ class proceso{
           }
  
         /*  cierre de caja */
+          if ($total <= 0) {
+              return; // sin ventas cobradas: solo el costo de impresión (cuentas de orden)
+          }
+
           $datos =  $this->caja_recaudadora();
 
           $cuenta_ing   =    trim($datos["cuenta"]);   
@@ -338,10 +349,11 @@ class proceso{
     function existe_emision($cajero,$fecha_caja){
         
         
-        $AResultado = $this->bd->query_array('rentas.view_ren_especies',
+        // mismo criterio que la contabilización (rentas.view_contabilizacion_espe): cobradas
+        $AResultado = $this->bd->query_array('rentas.view_contabilizacion_espe',
             'count(*) as numero',
-              'conta='.$this->bd->sqlvalue_inyeccion('N',true).' and
-               fecha='.$this->bd->sqlvalue_inyeccion($fecha_caja,true) 
+              'conta='.$this->bd->sqlvalue_inyeccion('N',true)." and estado = 'P' and
+               fecha=".$this->bd->sqlvalue_inyeccion($fecha_caja,true) 
             );
         
         
@@ -407,8 +419,11 @@ class proceso{
         $sql = "UPDATE rentas.ren_movimiento 
 			       SET conta =".$this->bd->sqlvalue_inyeccion('P', true)."
 			     WHERE   conta= 'N' and 
+                       estado = 'P' and
                        trim(modulo) = 'especies' and 
-                       fecha=" .$this->bd->sqlvalue_inyeccion($fecha_caja,true);
+                       creacion=" .$this->bd->sqlvalue_inyeccion($fecha_caja,true);
+        // Solo las cobradas (estado P) con la misma fecha (creacion) que usó el asiento.
+        // Antes marcaba también las ventas sin envío (estado E) y nunca se contabilizaban.
         
          $this->bd->ejecutar($sql);
   
@@ -416,6 +431,42 @@ class proceso{
  
     }
   
+    /*
+    Ventas de especies del día registradas sin envío a pago (estado E)
+    */
+    function especies_sin_envio($fecha){
+        $res = $this->bd->consulta(
+            "SELECT c.id_ren_movimiento, c.comprobante, c.sesion, c.base0 AS cantidad,
+                    coalesce(sum(d.total), 0) AS total, max(s.producto) AS producto
+               FROM rentas.ren_movimiento c
+               JOIN rentas.ren_movimiento_det d ON d.id_ren_movimiento = c.id_ren_movimiento
+               LEFT JOIN rentas.ren_servicios s ON s.idproducto_ser = d.idproducto_ser
+              WHERE trim(c.modulo) = 'especies' AND c.estado = 'E' AND c.creacion = $1
+              GROUP BY c.id_ren_movimiento, c.comprobante, c.sesion, c.base0
+              ORDER BY c.comprobante",
+            array($fecha));
+        $filas = array();
+        while ($res && ($f = kpg_fetch_assoc($res))) {
+            $filas[] = $f;
+        }
+        return $filas;
+    }
+
+    function mensaje_pendientes($fecha, $filas){
+        $h = '<b>NO SE CONTABILIZÓ EL DÍA ' . htmlspecialchars($fecha) . '</b>: hay ventas de especies registradas '
+           . 'que no fueron enviadas a pago (estado EMITIDO). El cierre de caja las incluye, pero el asiento no, '
+           . 'y la caja quedaría descuadrada. Envíelas a pago o anúlelas y vuelva a contabilizar.<br>'
+           . '<table class="table table-condensed" style="width:auto;margin-top:6px"><tr><th>Trámite</th>'
+           . '<th>Nro. especie</th><th>Especie</th><th>Cajero</th><th style="text-align:right">Cantidad</th>'
+           . '<th style="text-align:right">Total</th></tr>';
+        foreach ($filas as $f) {
+            $h .= '<tr><td>' . (int) $f['id_ren_movimiento'] . '</td><td>' . htmlspecialchars(trim($f['comprobante']))
+                . '</td><td>' . htmlspecialchars(trim($f['producto'])) . '</td><td>' . htmlspecialchars(trim($f['sesion']))
+                . '</td><td style="text-align:right">' . number_format((float) $f['cantidad'], 0)
+                . '</td><td style="text-align:right">' . number_format((float) $f['total'], 2) . '</td></tr>';
+        }
+        return $h . '</table>';
+    }
    /*
   emision de ingresos
   */
@@ -425,7 +476,7 @@ class proceso{
     
     $sql = "SELECT  cxcobrar, cuenta_ing, partidaa, cxcobrar_aa, cuenta_aa 
     FROM rentas.view_contabilizacion_espe
-    where total > 0 and conta = 'N' and 
+    where total > 0 and conta = 'N' and estado = 'P' and
           fecha = ".$this->bd->sqlvalue_inyeccion(trim($fecha), true).'
           group by cxcobrar, cuenta_ing, partidaa, cxcobrar_aa, cuenta_aa';
 
