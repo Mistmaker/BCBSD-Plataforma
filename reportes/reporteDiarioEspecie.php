@@ -194,12 +194,22 @@ $fecha_caja  = $datos_parte["fecha_pago"];
 			</tr>
 			<tr>
 				<td align="left" style="width: 30%;" valign="middle">Valor Unitario:</td>
-				<td align="center" valign="middle">$ 3.00</td>
+				<td align="center" valign="middle"><?php echo '$ ' . knumber_format($datosEspecie['unitario'], 2, ',', ' '); ?></td>
 			</tr>
 			<tr>
 				<td align="left" style="width: 30%;" valign="middle">Valor Total Especies:</td>
-				<td align="center" valign="middle"><?php echo '$ ' . knumber_format(($datosEspecie['cantidad'] * 3), 2, ',', ' '); ?></td>
+				<td align="center" valign="middle"><?php echo '$ ' . knumber_format($datosEspecie['total'], 2, ',', ' '); ?></td>
 			</tr>
+			<?php if ($datosEspecie['pendiente_cantidad'] > 0) { ?>
+			<tr>
+				<td colspan="2" style="color:#c0392b;font-size:12px;padding-top:6px">
+					<b>ATENCIÓN:</b> <?php echo $datosEspecie['pendiente_cantidad']; ?> especie(s) por
+					<b><?php echo '$ ' . knumber_format($datosEspecie['pendiente_total'], 2, ',', ' '); ?></b>
+					están registradas sin envío a pago (estado EMITIDO) y no se contabilizarán hasta enviarlas.
+					Valor enviado a pago: <?php echo '$ ' . knumber_format($datosEspecie['cobrado'], 2, ',', ' '); ?>.
+				</td>
+			</tr>
+			<?php } ?>
 		</tbody>
 	</table>
 
@@ -226,11 +236,11 @@ $fecha_caja  = $datos_parte["fecha_pago"];
 			</tr>
 			<tr>
 				<td align="left" style="width: 30%;" valign="middle">Valor Unitario:</td>
-				<td align="center" valign="middle">$ 0.00</td>
+				<td align="center" valign="middle"><?php echo '$ ' . knumber_format($datosPermisos['unitario'], 2, ',', ' '); ?></td>
 			</tr>
 			<tr>
 				<td align="left" style="width: 30%;" valign="middle">Valor Total Especies:</td>
-				<td align="center" valign="middle">$ 0.00</td>
+				<td align="center" valign="middle"><?php echo '$ ' . knumber_format($datosPermisos['total'], 2, ',', ' '); ?></td>
 			</tr>
 		</tbody>
 	</table>
