@@ -74,6 +74,13 @@ class proceso{
  
        $valida_emision =   $this->existe_emision($cajero,$fecha);
 
+        // con IVA en la emisión hace falta la cuenta de IVA por pagar
+        $iva_dia = $this->iva_pendiente($cajero,$fecha);
+        if ($valida_emision == 1 && $iva_dia > 0 && $this->cuenta_iva() === null) {
+            echo $this->mensaje_sin_cuenta_iva($iva_dia);
+            return;
+        }
+
 
 
         $result = ' EMISION YA GENERADA... verifique la informacion <br> ';
@@ -259,6 +266,7 @@ class proceso{
  
 
         $stmt1 = $this->bd->ejecutar($sql);
+        $total_iva = 0;
             
              
           while ($fila=$this->bd->obtener_fila($stmt1)){
@@ -267,21 +275,29 @@ class proceso{
             $cxcobrar   =  trim($fila["cxcobrar"]);        
             $cuenta_ing =  trim($fila["cuenta_ing"]);        
 
-            $descuento =  trim($fila["descuento"]);     
+            $descuento =  trim($fila["descuento"]);
+            $iva       =  (float) $fila["iva"];
+            // IVA = (base + IVA) - base, ya redondeados: el asiento cuadra al centavo
+            $total_iva += kround($fila["emision"] + $iva - $descuento, 2) - kround($fila["emision"] - $descuento, 2);     
         
             $debe   =  '0.00' ;
 
 
-            $haber  = ($fila["emision"] + $fila["iva"] ) -   $descuento ;
+            $haber  = $fila["emision"] -   $descuento ; // ingreso sin IVA
 
            $this->agregar_detalle($idasiento,$cuenta_ing,$partida ,$debe,$haber,$id_periodo,$anio,$mes);
 
 
-            $debe   = ($fila["emision"] + $fila["iva"] ) -  $descuento ;
+            $debe   = ($fila["emision"] + $iva) -  $descuento ;
             $haber  = '0.00' ;
              $this->agregar_detalle($idasiento,$cxcobrar,$partida ,$debe,$haber,$id_periodo,$anio,$mes);
 
                               
+          }
+          // IVA cobrado (capacitaciones): IVA por pagar
+          if ($total_iva > 0) {
+              $civa = $this->cuenta_iva();
+              $this->agregar_detalle($idasiento,$civa['cuenta'],$civa['partida'],'0.00',kround($total_iva,2),$id_periodo,$anio,$mes);
           }
  	
 								
@@ -614,6 +630,33 @@ class proceso{
  
     
     }
+
+    /*
+    IVA cobrado en la emisión (capacitaciones): va a la cuenta de IVA por pagar configurada en
+    rentas.ren_cuenta (tipo 'iva'), no al ingreso. Devuelve null si no está configurada.
+    */
+    function cuenta_iva(){
+        $c = $this->cuenta_adicionales('iva');
+        $cuenta = isset($c['cuenta']) ? trim($c['cuenta']) : '';
+        if (strlen($cuenta) < 5) {
+            return null;
+        }
+        $partida = isset($c['partida']) ? trim($c['partida']) : '';
+        return array('cuenta' => $cuenta, 'partida' => strlen($partida) < 5 ? '-' : $partida);
+    }
+
+    function mensaje_sin_cuenta_iva($iva){
+        return '<b>NO SE GENERÓ EL ASIENTO</b>: la emisión del día tiene IVA por $ ' . number_format((float) $iva, 2)
+             . ' y no está configurada la cuenta de IVA por pagar (rentas.ren_cuenta, tipo <b>iva</b>). '
+             . 'Configure la cuenta y vuelva a contabilizar.<br>';
+    }
+
+    function iva_pendiente($cajero, $fecha){
+        $x = $this->bd->query_array('rentas.view_contabilizacion_emi', 'coalesce(sum(iva),0) as iva',
+            'sesion='.$this->bd->sqlvalue_inyeccion(trim($cajero),true).' and fecha='.$this->bd->sqlvalue_inyeccion(trim($fecha),true));
+        return isset($x['iva']) ? (float) $x['iva'] : 0;
+    }
+
     /*
     */
     function cuenta_adicionales($tipo_cuenta){
