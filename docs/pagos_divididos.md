@@ -34,7 +34,6 @@ En producción hay pagos que cubren varias ventas. Así lo mostró la consulta d
   - si la venta tiene partes de pago (`id_ren_movimiento`) que suman el importe total, informa un `<pago>` por cada parte (efectivo `01`, las demás `20`);
   - si no, informa un solo pago, como antes;
   - ya no hay IDs fijos en el código.
-- **Acciones de personal** (`reportes/accion.php`): con el motivo CESACIÓN DE FUNCIONES no se muestra la situación propuesta.
 
 ## Cómo se registra un pago dividido
 

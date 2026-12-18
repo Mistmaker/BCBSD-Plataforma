@@ -286,7 +286,7 @@ $pdf->SetHeaderData($PDF_HEADER_LOGO, $PDF_HEADER_LOGO_WIDTH, $PDF_HEADER_TITLE,
 								</table>
 							</td>
 							<td class="celda22">
-							<?php if (trim($datos['motivo']) != "RENUNCIA" && trim($datos['motivo']) != "CESACIÓN DEFINITIVA/DESTITUCIÓN" && trim($datos['motivo']) != "CESACIÓN DE FUNCIONES" ) { ?>
+							<?php if (trim($datos['motivo']) != "RENUNCIA" && trim($datos['motivo']) != "CESACIÓN DEFINITIVA/DESTITUCIÓN" ) { ?>
 								<table width="100%" border="0" cellspacing="0" cellpadding="0">
 									<tbody>
 										<tr>
