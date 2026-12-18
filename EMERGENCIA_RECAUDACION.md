@@ -16,7 +16,7 @@ PHP 5.6 y 7.4, y probado en PHP 7.4 con los modelos originales contra PostgreSQL
 
 **Auxiliares (beneficiario).** La aprobación del asiento exige auxiliar en las cuentas marcadas así en el plan de
 cuentas (113.81.02 y 213.81.01). El proceso registra el auxiliar de cada línea de IVA con el beneficiario de
-`rentas.ren_cuenta` tipo `iva` (columna `idprov`; si está vacía, el RUC institucional).
+`rentas.ren_cuenta` tipo `iva` (columna `idprov`): el SRI, RUC 1760013210001 (lo configura el script).
 
 ## Base de datos
 
