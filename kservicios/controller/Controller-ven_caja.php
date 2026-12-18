@@ -111,6 +111,19 @@ session_start( );
                 $this->obj->text->texte('Fecha transaccion','date','fechadeposito',30,30,$datos ,'','readonly','','div-0-12') ;
                 
                 echo '<div class="col-md-12" align="center" style="padding: 5px" id="div_sucambio"></div>';
+
+                // pago con varias formas de pago (efectivo + transferencia, etc.)
+                echo '<div class="col-md-12" style="padding: 5px">
+                        <label style="font-weight:normal;cursor:pointer">
+                          <input type="checkbox" id="pago_mixto" onclick="PagoMixto(this.checked)"> Pagar con varias formas de pago
+                        </label>
+                        <div id="div_pago_mixto" style="display:none">
+                          <div id="lista_partes"></div>
+                          <button type="button" class="btn btn-default btn-xs" onclick="AgregarParte(\'\',\'\')">+ Agregar forma de pago</button>
+                          <div id="resumen_partes" style="padding-top:5px"></div>
+                        </div>
+                        <input type="hidden" name="partes_pago" id="partes_pago" value="">
+                      </div>';
                 
                 echo '<div id="ver_factura"> </div>';
                 

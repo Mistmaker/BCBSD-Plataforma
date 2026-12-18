@@ -51,6 +51,13 @@ $27,00) se registra con una fila en `rentas.ren_movimiento_pago` por forma de pa
 | `reportes/inventarios-factura.php` | Cierre de caja, resumen de pagos: `sum(valor)` |
 | `facturae/_crearXMLFactura.php` | Un `<pago>` por cada parte del pago dividido (sin ID fijo), si las partes suman el total de la factura; si no, un solo pago como antes |
 | `reportes/accion.php` | CESACIÓN DE FUNCIONES no muestra la situación propuesta |
+| `kservicios/controller/Controller-ven_caja.php` | Casilla **Pagar con varias formas de pago** en FORMA DE PAGO |
+| `kservicios/js/ren_caja.js` | Líneas de forma de pago (forma, monto, documento, banco, fecha) y resumen de cuánto falta |
+| `kservicios/model/Model-ren_cajas.php` | Valida y guarda las partes; autorizar, anular y revertir las incluyen |
+
+Uso en caja: seleccionar la emisión, marcar **Pagar con varias formas de pago**, llenar los
+montos (deben sumar el monto a pagar), Guardar y Autorizar. Se permite para una sola emisión
+a la vez.
 
 Orden: ejecutar el script SQL **antes** de copiar `Model-resumenpago.php` e `inventarios-factura.php`
 (usan la columna `valor`).
