@@ -665,7 +665,27 @@ class componente{
 	  
 	  $fin =   intval($xx['d2'])   +  intval($ulti['d2']) ;
 	  
-	 $res = array( 'inicio' => $inicio, 'fin' => $fin , 'cantidad' => intval($xx['nn']) );
+	 // Valores reales de la venta (antes el reporte multiplicaba la cantidad por $3 fijo).
+	 // 'cobrado': ventas enviadas a pago (estado P), lo que se contabiliza;
+	 // 'pendiente_*': registradas sin envío a pago (estado E), que no entran al asiento.
+	 $vv = $this->bd->query_array('rentas.view_ren_especies ',
+									"coalesce(sum(total),0) as total,
+									 coalesce(sum(case when estado = 'P' then total end),0) as cobrado,
+									 coalesce(sum(case when estado = 'E' then cantidad end),0) as pend_cant,
+									 coalesce(sum(case when estado = 'E' then total end),0) as pend_total",
+									'fecha = '.$this->bd->sqlvalue_inyeccion($fecha ,true) .' and 
+                   					 idproducto_ser = '.$this->bd->sqlvalue_inyeccion($codigo ,true) .' and 
+                                    sesion = '.$this->bd->sqlvalue_inyeccion($cajero ,true)
+ 		);
+	 $cantidad = intval($xx['nn']);
+	 $total    = (float) $vv['total'];
+
+	 $res = array( 'inicio' => $inicio, 'fin' => $fin , 'cantidad' => $cantidad,
+	               'total' => $total,
+	               'unitario' => $cantidad > 0 ? $total / $cantidad : 0,
+	               'cobrado' => (float) $vv['cobrado'],
+	               'pendiente_cantidad' => intval($vv['pend_cant']),
+	               'pendiente_total' => (float) $vv['pend_total'] );
      return $res;
 	// echo    '<br>Desde: '.  $inicio.' Hasta: '.  $fin ;
 	  
