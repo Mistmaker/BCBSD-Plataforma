@@ -37,3 +37,20 @@ cuentas (113.81.02 y 213.81.01). El proceso registra el auxiliar de cada línea 
 | Recaudación | 111.01.01 Caja | 185,00 | |
 | | 113.13.12 / 113.13.02 | | 117,39 / 50,00 |
 | | 113.81.02 CxC IVA ventas | | 17,61 |
+
+## Pagos divididos y resumen de pagos (diciembre 2026)
+
+Una venta cobrada con varias formas de pago (p. ej. venta 78097: transferencia $1.269,81 + efectivo
+$27,00) se registra con una fila en `rentas.ren_movimiento_pago` por forma de pago, todas con
+`id_ren_movimiento` = la venta.
+
+| Archivo | Cambio |
+|---|---|
+| `sql/2026-12_pagos_divididos.sql` | Columna `valor` en `rentas.view_ren_diario_pagos`: total de la venta en pagos normales, monto de la parte en pagos divididos |
+| `kservicios/model/Model-resumenpago.php` | Resumen de pagos: `sum(valor)` (antes `sum(total)` duplicaba los pagos divididos y `sum(monto)` multiplicaba los pagos que cubren varias ventas) |
+| `reportes/inventarios-factura.php` | Cierre de caja, resumen de pagos: `sum(valor)` |
+| `facturae/_crearXMLFactura.php` | Un `<pago>` por cada parte del pago dividido (sin ID fijo), si las partes suman el total de la factura; si no, un solo pago como antes |
+| `reportes/accion.php` | CESACIÓN DE FUNCIONES no muestra la situación propuesta |
+
+Orden: ejecutar el script SQL **antes** de copiar `Model-resumenpago.php` e `inventarios-factura.php`
+(usan la columna `valor`).

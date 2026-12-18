@@ -358,7 +358,7 @@ class componente{
     banco,
     cuenta, 
     parte,   
-    sum(total) as pagado
+    sum(valor) as pagado
  FROM rentas.view_ren_diario_pagos
  where fecha_pago = '.$this->bd->sqlvalue_inyeccion($fecha ,true).' and 
        sesion = '.$this->bd->sqlvalue_inyeccion(trim($cajero) ,true).' and 
