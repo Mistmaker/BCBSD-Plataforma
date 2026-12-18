@@ -42,8 +42,8 @@ $r->agregar(kr_texto($d('novedad'), 'Explicación'));
 // la base legal viene como "-ART. 1 ... -ART. 2 ...": cada artículo en su línea
 $r->agregar(kr_texto(trim(str_replace('-ART', "\n-ART", $d('baselegal'))), 'Base legal'));
 
-// Situación actual / propuesta (en renuncia o cesación no hay situación propuesta; en remoción, "-")
-$sin_propuesta = in_array($motivo, array('RENUNCIA', 'CESACIÓN DEFINITIVA/DESTITUCIÓN'), true);
+// Situación actual / propuesta (en renuncia, cesación o cesación de funciones no hay situación propuesta; en remoción, "-")
+$sin_propuesta = in_array($motivo, array('RENUNCIA', 'CESACIÓN DEFINITIVA/DESTITUCIÓN', 'CESACIÓN DE FUNCIONES'), true);
 $remocion      = $motivo === 'REMOCIÓN';
 $propuesta = function ($k) use ($d, $sin_propuesta, $remocion) {
     return $sin_propuesta ? '' : ($remocion ? '-' : $d($k));
