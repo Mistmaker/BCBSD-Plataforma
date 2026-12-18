@@ -28,7 +28,7 @@ require '../../kconfig/Obj.conf.php'; /*Incluimos el fichero de la clase objetos
                    banco,
                    cuenta, 
                    parte,   
-                   sum(total) as pagado
+                   sum(valor) as pagado
                 FROM rentas.view_ren_diario_pagos
                 where fecha_pago = '.$bd->sqlvalue_inyeccion($fecha ,true).' and 
                       sesion = '.$bd->sqlvalue_inyeccion(trim($cajero) ,true).' and 
@@ -61,7 +61,7 @@ require '../../kconfig/Obj.conf.php'; /*Incluimos el fichero de la clase objetos
     banco,
     cuenta, 
     parte,   
-    sum(total) as pagado
+    sum(valor) as pagado
  FROM rentas.view_ren_diario_pagos
  where fecha_pago = '.$bd->sqlvalue_inyeccion($fecha ,true).' and 
        sesion = '.$bd->sqlvalue_inyeccion(trim($cajero) ,true).' and 

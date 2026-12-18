@@ -490,6 +490,35 @@ function K_comprobante(  ){
             }
         }
 
+        $arrPagos = array(
+            'pago' => array(
+                array(
+                    'formaPago' => $formaPago,
+                    'total' => $importeTotaldatos
+                )
+            )
+        );
+
+        // Pago dividido (p. ej. efectivo + transferencia): cada parte se registra en
+        // rentas.ren_movimiento_pago con id_ren_movimiento = la venta. Se informa un <pago>
+        // por parte, siempre que las partes sumen el importe total de la factura.
+        $partes      = array();
+        $suma_partes = 0;
+        $stmt_partes = $this->bd->ejecutar('SELECT formapago, monto FROM rentas.ren_movimiento_pago
+                                             WHERE id_ren_movimiento = '.$this->bd->sqlvalue_inyeccion($id, true)." and
+                                                   coalesce(reverso,'N') <> 'S'
+                                             ORDER BY id_renpago");
+        while ($parte = $this->bd->obtener_fila($stmt_partes)){
+            $partes[] = array(
+                'formaPago' => (trim($parte['formapago']) == 'efectivo') ? '01' : '20',
+                'total'     => number_format($parte['monto'], 2, '.', '')
+            );
+            $suma_partes = $suma_partes + $parte['monto'];
+        }
+        if (count($partes) > 1 && abs(kround($suma_partes, 2) - kround($importeTotaldatos, 2)) < 0.005){
+            $arrPagos = array('pago' => $partes);
+        }
+
         $infoFact=array(
             'fechaEmision' => $fecha,
             'dirEstablecimiento' => trim($sucursal),
@@ -503,14 +532,7 @@ function K_comprobante(  ){
             'propina' => "0.00",
             'importeTotal' => $importeTotaldatos,
             'moneda' => "DOLAR",
-            'pagos' => array(
-                'pago' => array(
-                    array(
-                        'formaPago' => $formaPago,
-                        'total' => $importeTotaldatos
-                    )
-                )
-            )
+            'pagos' => $arrPagos
         );
 
         
