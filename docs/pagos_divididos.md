@@ -36,11 +36,25 @@ En producción hay pagos que cubren varias ventas. Así lo mostró la consulta d
   - ya no hay IDs fijos en el código.
 - **Acciones de personal** (`reportes/accion.php`): con el motivo CESACIÓN DE FUNCIONES no se muestra la situación propuesta.
 
-## Cómo registrar un pago dividido (hasta que caja lo permita desde la pantalla)
+## Cómo se registra un pago dividido
 
-1. Registrar el cobro normal. La venta queda con `id_renpago` = pago principal.
-2. Ajustar el `monto` del pago principal a su parte. Crear una fila por cada otra forma de pago, con el mismo cliente, fecha, sesión y parte.
-3. Poner `id_ren_movimiento` = la venta en **todas** las filas del pago dividido.
+En **Recaudación de Servicios** (`kservicios/view/ren_caja`):
+
+1. Seleccionar el contribuyente y la emisión que se va a cobrar.
+2. En FORMA DE PAGO marcar **Pagar con varias formas de pago**. Aparecen dos líneas (efectivo y transferencia); se pueden agregar más con **+ Agregar forma de pago** o quitar con **x**.
+3. Llenar el monto de cada línea. Para depósito, transferencia y cheque, también el número de documento, el banco y la fecha. El resumen muestra la suma y cuánto falta o sobra.
+4. **Guardar** y **Autorizar** como siempre.
+
+Al guardar, el servidor (`kservicios/model/Model-ren_cajas.php`) valida:
+- al menos dos formas de pago, cada una con monto mayor a 0,00;
+- la suma de las formas de pago igual al monto a pagar;
+- una sola emisión cargada. Si hay varias, se cobran por separado: el pago dividido se enlaza a una venta y así lo leen el cierre de caja y la factura.
+
+Qué hace el sistema con cada parte:
+- **Guardar:** la primera forma de pago queda en el pago principal (el que se enlaza a la emisión). Las demás se guardan como filas nuevas, todas con `id_ren_movimiento` = la emisión.
+- **Guardar de nuevo:** reemplaza las partes. Si se desmarca la opción, las partes se borran y queda un pago normal.
+- **Autorizar** activa todas las partes; **Anular** las borra; **Revertir** (supervisor) las revierte junto con el pago principal.
+- **Cierre de caja:** toma todas las partes, porque cierra los pagos por sesión y fecha.
 
 ## Pruebas
 
@@ -51,4 +65,13 @@ En producción hay pagos que cubren varias ventas. Así lo mostró la consulta d
   - venta dividida: dos `<pago>` (20 por 1269.81 y 01 por 27.00);
   - venta normal: igual que antes;
   - partes que no suman el total: un solo pago.
+- **Pantalla de caja**, flujo completo contra PostgreSQL:
+  - guardar con suma incorrecta → rechazado con mensaje;
+  - guardar con 2 partes y luego con 3 → quedan 2 y luego 3 filas enlazadas a la emisión;
+  - volver a pago normal → una sola fila, sin enlace;
+  - autorizar → partes activas, emisión en `P`, la vista da 1.269,81 + 27,00;
+  - anular → se borran todas las partes;
+  - revertir como supervisor → todas las partes revertidas, emisión en `B`;
+  - dos emisiones cargadas → rechazado.
+- **Interfaz en navegador:** el resumen muestra cuánto falta y luego "completo", el JSON se envía con el formulario y desmarcar limpia las partes.
 - `php -l` sin errores en PHP 5.6, 7.4 y 8.3.

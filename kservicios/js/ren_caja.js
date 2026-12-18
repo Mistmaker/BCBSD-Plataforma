@@ -217,6 +217,7 @@ function LimpiarPantalla() {
 	$("#efectivo").val("0.00");
 	$("#pagado").val("0.00");
 	$("#fecha_pago").val(fecha);
+	if ($('#pago_mixto').is(':checked')) { $('#pago_mixto').prop('checked', false); PagoMixto(false); }
 
 
  
@@ -917,4 +918,83 @@ function ActualizaCiu()
 	   }	
     }
 	
+}
+
+//-----------------------------------------------------------------
+// Pago con varias formas de pago (p. ej. efectivo + transferencia).
+// Cada linea se envia en el campo oculto partes_pago (JSON); el servidor valida
+// que sumen el monto a pagar y guarda una fila de pago por cada forma.
+//-----------------------------------------------------------------
+var FORMAS_PAGO_PARTES = [ ['efectivo','Efectivo'], ['deposito','Deposito'], ['trasferencia','Trasferencia'], ['cheque','Cheque'] ];
+
+function PagoMixto(activo) {
+	$('#lista_partes').html('');
+	if (activo) {
+		$('#div_pago_mixto').show();
+		$('#formapago').val('-').css({'pointer-events': 'none', 'opacity': 0.5});
+		$('#efectivo').val('').attr('readonly', true);
+		$('#div_sucambio').html('');
+		AgregarParte('efectivo', '');
+		AgregarParte('trasferencia', '');
+	} else {
+		$('#div_pago_mixto').hide();
+		$('#formapago').css({'pointer-events': '', 'opacity': ''});
+	}
+	ActualizaPartes();
+}
+
+function AgregarParte(forma, monto) {
+	var opciones = '';
+	for (var i = 0; i < FORMAS_PAGO_PARTES.length; i++) {
+		opciones += '<option value="' + FORMAS_PAGO_PARTES[i][0] + '"' + (FORMAS_PAGO_PARTES[i][0] == forma ? ' selected' : '') + '>' + FORMAS_PAGO_PARTES[i][1] + '</option>';
+	}
+	var bancos = $('#idbanco').html() || '<option value="0">--</option>';
+	var html =
+		'<div class="parte_pago" style="border:1px solid #bbb;border-radius:4px;padding:4px;margin-bottom:4px;background:#fff">' +
+		  '<div style="display:flex;gap:4px">' +
+		    '<select class="form-control input-sm pp_forma" onchange="ActualizaPartes()">' + opciones + '</select>' +
+		    '<input type="number" step="0.01" min="0" class="form-control input-sm pp_monto" placeholder="Monto" value="' + (monto || '') + '" onkeyup="ActualizaPartes()" onchange="ActualizaPartes()">' +
+		    '<button type="button" class="btn btn-xs btn-danger" title="Quitar" onclick="$(this).closest(\'.parte_pago\').remove(); ActualizaPartes();">x</button>' +
+		  '</div>' +
+		  '<div class="pp_datos_banco" style="display:flex;gap:4px;margin-top:4px">' +
+		    '<input type="text" maxlength="30" class="form-control input-sm pp_doc" placeholder="No. documento" onkeyup="ActualizaPartes()">' +
+		    '<select class="form-control input-sm pp_banco" onchange="ActualizaPartes()">' + bancos + '</select>' +
+		    '<input type="date" class="form-control input-sm pp_fecha" value="' + fecha_hoy() + '" onchange="ActualizaPartes()">' +
+		  '</div>' +
+		'</div>';
+	$('#lista_partes').append(html);
+	ActualizaPartes();
+}
+
+function ActualizaPartes() {
+	if (!$('#pago_mixto').is(':checked')) {
+		$('#partes_pago').val('');
+		$('#resumen_partes').html('');
+		return;
+	}
+	var partes = [];
+	var suma   = 0;
+	$('#lista_partes .parte_pago').each(function () {
+		var forma = $(this).find('.pp_forma').val();
+		var monto = parseFloat($(this).find('.pp_monto').val()) || 0;
+		var banco = (forma != 'efectivo');
+		$(this).find('.pp_datos_banco').toggle(banco);
+		partes.push({
+			forma:     forma,
+			monto:     monto.toFixed(2),
+			documento: banco ? $(this).find('.pp_doc').val() : '',
+			idbanco:   banco ? ($(this).find('.pp_banco').val() || 0) : 0,
+			fechad:    banco ? $(this).find('.pp_fecha').val() : ''
+		});
+		suma = suma + monto;
+	});
+	$('#partes_pago').val(JSON.stringify(partes));
+
+	var total = parseFloat($('#pagado').val()) || 0;
+	var dif   = Math.round((total - suma) * 100) / 100;
+	var estado;
+	if (Math.abs(dif) < 0.005)  estado = ' <span style="color:green;font-weight:bold">&#10004; completo</span>';
+	else if (dif > 0)           estado = ' <span style="color:#c00;font-weight:bold">falta ' + dif.toFixed(2) + '</span>';
+	else                        estado = ' <span style="color:#c00;font-weight:bold">excede ' + (-dif).toFixed(2) + '</span>';
+	$('#resumen_partes').html('Suma: <b>' + suma.toFixed(2) + '</b> de ' + total.toFixed(2) + estado);
 }

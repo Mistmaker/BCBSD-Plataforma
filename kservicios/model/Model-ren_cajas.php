@@ -118,6 +118,19 @@ class proceso{
 		
 	    $id_renpago                =  $_POST["id_renpago"];
 
+		// pago con varias formas de pago: la primera forma queda en el pago principal
+		$partes = $this->partes_pago($pagado, $id_par_ciu);
+		if (is_string($partes)) {
+		    echo '<b>'.$partes.'</b>';
+		    return;
+		}
+		if (count($partes) > 0) {
+		    $formapago     = $partes[0]['forma'];
+		    $idbanco       = $partes[0]['idbanco'];
+		    $cuentabanco   = $partes[0]['documento'];
+		    $fechadeposito = $partes[0]['fechad'];
+		}
+
  
 		if (  $pagado > 0 ) 
 		{
@@ -157,12 +170,16 @@ class proceso{
          	            $id = $id_renpago;
 
 						 $this->DetallePago( $id,$id_par_ciu,$fecha_pago);
+
+						 $this->guardar_partes( $id,$id_par_ciu,$fecha_pago,$partes);
          	            
          	        }else {
          	            
          	            $id = $this->bd->_InsertSQL($this->tabla,$this->ATablaPago,   $this->secuencia  );
 
 						 $this->DetallePago( $id,$id_par_ciu,$fecha_pago);
+
+						 $this->guardar_partes( $id,$id_par_ciu,$fecha_pago,$partes);
          	            
          	        }
         	        
@@ -213,6 +230,9 @@ class proceso{
 								       sesion=".$this->bd->sqlvalue_inyeccion( trim($this->sesion), true);
           	   
         	   $this->bd->ejecutar($sql);
+
+			   // partes del pago con varias formas de pago
+			   $this->activar_partes($id_renpago);
 
 			   //----- ACTUALIZA SISTEMA DE CATASTRO
 			  // $this->Actualiza_catastro($id_renpago);
@@ -419,6 +439,9 @@ function externo_catastro($id_emite_externo){
 
 	
 	if ($ACaja['supervisor'] == 'S'){
+
+				// partes del pago con varias formas de pago
+				$this->reversar_partes($id_renpago, $hoy, $time);
 				
 				$sql = " UPDATE rentas.ren_movimiento_pago
 						SET 	reverso=".$this->bd->sqlvalue_inyeccion('S', true).",
@@ -455,8 +478,143 @@ function externo_catastro($id_emite_externo){
 	    echo $result;
 	    
 	}
+	/*
+	Pago con varias formas de pago (efectivo + transferencia, etc.).
+	La pantalla envia partes_pago (JSON): [{"forma","monto","documento","idbanco","fechad"}, ...].
+	Se guarda una fila en rentas.ren_movimiento_pago por forma de pago, todas con
+	id_ren_movimiento = la emision; la emision (ren_movimiento.id_renpago) apunta a la primera.
+	Devuelve array() si es un pago normal, las partes si son validas, o el mensaje de error.
+	*/
+	function partes_pago($pagado, $id_par_ciu){
+
+	    $txt = isset($_POST['partes_pago']) ? trim($_POST['partes_pago']) : '';
+	    if ($txt == '') {
+	        return array();
+	    }
+	    $lista = json_decode($txt, true);
+	    if (!is_array($lista) || count($lista) == 0) {
+	        return array();
+	    }
+	    if (count($lista) < 2) {
+	        return 'PAGO CON VARIAS FORMAS: INGRESE AL MENOS DOS FORMAS DE PAGO';
+	    }
+
+	    $validas = array('efectivo', 'deposito', 'trasferencia', 'cheque');
+	    $partes  = array();
+	    $suma    = 0;
+	    foreach ($lista as $p) {
+	        $forma = isset($p['forma']) ? trim($p['forma']) : '';
+	        $monto = isset($p['monto']) ? round((float) $p['monto'], 2) : 0;
+	        if (!in_array($forma, $validas)) {
+	            return 'PAGO CON VARIAS FORMAS: SELECCIONE LA FORMA DE PAGO DE CADA LINEA';
+	        }
+	        if ($monto <= 0) {
+	            return 'PAGO CON VARIAS FORMAS: EL MONTO DE CADA LINEA DEBE SER MAYOR A 0.00';
+	        }
+	        $fechad = isset($p['fechad']) ? trim($p['fechad']) : '';
+	        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechad)) {
+	            $fechad = '';
+	        }
+	        $partes[] = array(
+	            'forma'     => $forma,
+	            'monto'     => $monto,
+	            'documento' => isset($p['documento']) ? substr(trim($p['documento']), 0, 30) : '',
+	            'idbanco'   => isset($p['idbanco']) ? (int) $p['idbanco'] : 0,
+	            'fechad'    => $fechad
+	        );
+	        $suma = $suma + $monto;
+	    }
+
+	    if (abs(round($suma, 2) - round((float) $pagado, 2)) >= 0.005) {
+	        return 'PAGO CON VARIAS FORMAS: LA SUMA DE LAS FORMAS DE PAGO ('.number_format($suma, 2).
+	               ') DEBE SER IGUAL AL MONTO A PAGAR ('.number_format((float) $pagado, 2).')';
+	    }
+
+	    // se registra contra una sola emision (asi lo leen el cierre de caja y la factura)
+	    $x = $this->bd->query_array('rentas.view_ren_movimiento_emitido',
+	        'count(*) as numero, max(id_ren_movimiento) as id_ren_movimiento',
+	        'id_par_ciu ='.$this->bd->sqlvalue_inyeccion($id_par_ciu, true).' and carga = 1');
+	    if ($x['numero'] != 1) {
+	        return 'PAGO CON VARIAS FORMAS: SE PERMITE PARA UNA SOLA EMISION. SELECCIONE SOLO UNA Y COBRE LAS DEMAS POR SEPARADO';
+	    }
+	    $partes[0]['id_ren_movimiento'] = $x['id_ren_movimiento'];
+
+	    return $partes;
+	}
+
+	/*
+	Guarda las partes del pago: la primera queda en el pago principal ($id) y las demas
+	en filas nuevas. Si el pago ya no es dividido, borra las partes que tuviera.
+	*/
+	function guardar_partes($id, $id_par_ciu, $fecha_pago, $partes){
+
+	    $this->borrar_partes($id);
+
+	    if (count($partes) == 0) {
+	        $this->bd->ejecutar('UPDATE rentas.ren_movimiento_pago SET id_ren_movimiento = NULL
+	                              WHERE id_renpago = '.$this->bd->sqlvalue_inyeccion($id, true));
+	        return;
+	    }
+
+	    $id_ren_movimiento = $partes[0]['id_ren_movimiento'];
+
+	    $this->bd->ejecutar('UPDATE rentas.ren_movimiento_pago
+	                            SET monto = '.$this->bd->sqlvalue_inyeccion($partes[0]['monto'], true).',
+	                                id_ren_movimiento = '.$this->bd->sqlvalue_inyeccion($id_ren_movimiento, true).'
+	                          WHERE id_renpago = '.$this->bd->sqlvalue_inyeccion($id, true));
+
+	    for ($i = 1; $i < count($partes); $i++) {
+	        $p = $partes[$i];
+	        $fechad = ($p['fechad'] == '') ? 'NULL' : $this->bd->sqlvalue_inyeccion($p['fechad'], true);
+	        $sql = 'INSERT INTO rentas.ren_movimiento_pago
+	                    (formapago, tipopago, monto, idbanco, cuenta, fecha_pago, sesion, fechad, fcreacion,
+	                     id_par_ciu, activo, id_ren_movimiento)
+	                VALUES ('.
+	                    $this->bd->sqlvalue_inyeccion($p['forma'], true).", 'caja', ".
+	                    $this->bd->sqlvalue_inyeccion($p['monto'], true).', '.
+	                    $this->bd->sqlvalue_inyeccion($p['idbanco'], true).', '.
+	                    $this->bd->sqlvalue_inyeccion($p['documento'], true).', '.
+	                    $this->bd->sqlvalue_inyeccion($fecha_pago, true).', '.
+	                    $this->bd->sqlvalue_inyeccion($this->sesion, true).', '.
+	                    $fechad.', '.
+	                    $this->bd->sqlvalue_inyeccion($this->hoy, true).', '.
+	                    $this->bd->sqlvalue_inyeccion($id_par_ciu, true).", 'N', ".
+	                    $this->bd->sqlvalue_inyeccion($id_ren_movimiento, true).')';
+	        $this->bd->ejecutar($sql);
+	    }
+	}
+
+	// condicion: las otras partes del mismo pago dividido que el pago principal $id_renpago
+	function where_partes($id_renpago){
+	    return 'id_renpago <> '.$this->bd->sqlvalue_inyeccion($id_renpago, true).' and
+	            id_ren_movimiento = (select p.id_ren_movimiento from rentas.ren_movimiento_pago p
+	                                  where p.id_renpago = '.$this->bd->sqlvalue_inyeccion($id_renpago, true).')';
+	}
+
+	function borrar_partes($id_renpago){
+	    $this->bd->ejecutar("DELETE FROM rentas.ren_movimiento_pago
+	                          WHERE activo = 'N' and coalesce(reverso,'N') = 'N' and ".$this->where_partes($id_renpago));
+	}
+
+	function activar_partes($id_renpago){
+	    $this->bd->ejecutar("UPDATE rentas.ren_movimiento_pago SET activo = 'S'
+	                          WHERE activo = 'N' and coalesce(reverso,'N') = 'N' and
+	                                sesion = ".$this->bd->sqlvalue_inyeccion(trim($this->sesion), true)." and ".$this->where_partes($id_renpago));
+	}
+
+	function reversar_partes($id_renpago, $hoy, $time){
+	    $this->bd->ejecutar("UPDATE rentas.ren_movimiento_pago
+	                            SET reverso = 'S',
+	                                hora = ".$this->bd->sqlvalue_inyeccion($time, true).",
+	                                fecha_reverso = ".$this->bd->sqlvalue_inyeccion($hoy, true).",
+	                                sesion_reverso = ".$this->bd->sqlvalue_inyeccion($this->sesion, true)."
+	                          WHERE reverso = 'N' and ".$this->where_partes($id_renpago));
+	}
  //----------------
 	function anular_datos($id_renpago){
+
+	    // partes del pago con varias formas de pago (antes de borrar el pago principal)
+	    $this->bd->ejecutar("DELETE FROM rentas.ren_movimiento_pago WHERE ".$this->where_partes($id_renpago));
 	    
 	      
 	    
