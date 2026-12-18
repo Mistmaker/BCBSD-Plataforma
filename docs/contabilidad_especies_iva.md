@@ -21,7 +21,7 @@ El caso se reprodujo con los datos de ese día: el código anterior genera exact
 | Día sin ventas cobradas | línea de caja en 0,00 | sin línea de caja |
 | Cierre de caja | cantidad × $3 fijo | valor unitario y total registrados, con aviso de las especies pendientes de envío a pago |
 
-**Datos del 08/10/2026.** Usar `sql/2026-12_correccion_especies_20261008.sql`:
+**Datos del 08/10/2026.** Usar `sql/2026-12_recaudacion_especies_iva.sql`, parte C:
 
 1. Verificar la venta y la numeración de la serie.
 2. Si el dinero se cobró, pasar la venta a `P` sin contabilizar.
@@ -31,24 +31,41 @@ El caso se reprodujo con los datos de ese día: el código anterior genera exact
 
 Las capacitaciones son el único servicio con IVA. La emisión (`ajax_ren_emision_manual.php`) ya separa la base y el 15 %; el problema estaba al contabilizar:
 
-- **Contabilización del día** (`Model-Contabilizar_proceso01.php`): el asiento usaba solo la base, y **el IVA se perdía**. Con $135,00 cobrados, la cuenta por cobrar recibía $117,39 y el cobro posterior le acreditaba $135,00. La cuenta por cobrar quedaba descuadrada en $17,61.
+- **Contabilización del día** (`Model-Contabilizar_proceso01.php`): el asiento usaba solo la base, y **el IVA se perdía**.
 - **Depósito o recaudación** (`Model-Contabilizar_proceso.php`): el IVA se registraba **como ingreso**.
 
-**Ahora** (ejemplo: dos capacitaciones por $100,00 y $35,00 y una inspección de $50,00, sin IVA):
+Hasta ahora el IVA se agregaba a mano en cada asiento. El sistema ahora genera esas mismas líneas, con las dos cuentas que se usaban a mano. Es el mismo esquema que el arreglo de emergencia ya aplicado y verificado en producción.
+
+**Emisión** (ejemplo: capacitación de $100,00 + IVA $15,00):
 
 | Cuenta | Debe | Haber |
-|---|---|---|
-| 113.13.12 Cuentas por cobrar capacitaciones (base + IVA) | 135,00 | |
-| 623.01.08 Ingreso capacitaciones (base) | | 117,39 |
-| Cuenta de IVA por pagar configurada | | 17,61 |
-| 113.13.02 / 623.01.02 Inspección (sin cambios) | 50,00 | 50,00 |
+|---|---:|---:|
+| Cuenta por cobrar del servicio (solo base) | 100,00 | |
+| Ingreso del servicio (solo base) | | 100,00 |
+| 113.81.02 CxC IVA ventas (auxiliar: SRI) | 15,00 | |
+| 213.81.01 CxP IVA (auxiliar: SRI) | | 15,00 |
 
-La línea de IVA es la diferencia entre los montos ya redondeados, así que el asiento siempre cuadra al centavo. Los servicios sin IVA no cambian.
+**Recaudación (depósito):**
 
-**Configuración necesaria.** `rentas.ren_cuenta` ya tiene la fila de tipo `iva`, pero con `-`. Hay que poner la cuenta de IVA por pagar del plan de cuentas (debe existir en `co_plan_ctas` del año):
+| Cuenta | Debe | Haber |
+|---|---:|---:|
+| Caja / bancos (base + IVA) | 115,00 | |
+| Cuenta por cobrar del servicio (base) | | 100,00 |
+| 113.81.02 CxC IVA ventas (auxiliar: SRI) | | 15,00 |
+
+- La línea de IVA es la diferencia entre los montos ya redondeados: el asiento siempre cuadra al centavo.
+- Las cuentas 113.81.02 y 213.81.01 llevan auxiliar en el plan de cuentas, y la aprobación del asiento lo exige. El sistema registra en `co_asiento_aux` el beneficiario configurado: el SRI, RUC 1760013210001.
+- Los servicios sin IVA no cambian.
+
+**Configuración necesaria** (`sql/2026-12_recaudacion_especies_iva.sql`, parte A):
 
 ```sql
-UPDATE rentas.ren_cuenta SET cuenta = '<cuenta IVA por pagar>', partida = '-' WHERE tipo = 'iva';
+UPDATE rentas.ren_cuenta SET cuenta = '113.81.02', ccuenta = '213.81.01', partida = '-' WHERE tipo = 'iva';
+UPDATE rentas.ren_cuenta SET idprov = '1760013210001' WHERE tipo = 'iva';
 ```
 
 Mientras no esté configurada, un día con IVA no se contabiliza: el sistema avisa en vez de generar un asiento incompleto. Los días sin IVA se contabilizan como siempre.
+
+**Capacitaciones en tránsito** (parte B): son las que tienen la emisión contabilizada con el código anterior y el cobro aún pendiente. Su emisión no registró el IVA en la 113.81.02, así que se ajustan a mano, como se venía haciendo. En producción la consulta solo devolvió movimientos de 2025 ya cerrados y anulados: no hubo nada que ajustar.
+
+**Pendiente conocido (sin cambio).** El cobro de emisiones de **años anteriores** registra solo la base (no toca la 113.81.02). Si se cobra una capacitación emitida en otro año, el IVA se ajusta a mano.
