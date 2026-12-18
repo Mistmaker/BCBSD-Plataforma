@@ -14,6 +14,10 @@
 SELECT cuenta, detalle FROM co_plan_ctas WHERE anio = '2026' AND trim(cuenta) IN ('113.81.02', '213.81.01');
 
 UPDATE rentas.ren_cuenta SET cuenta = '113.81.02', ccuenta = '213.81.01', partida = '-' WHERE tipo = 'iva';
+-- Beneficiario (auxiliar) de las líneas de IVA: idprov de esta fila. Si en los registros manuales
+-- usaban otro beneficiario, poner aquí su RUC/cédula (debe existir en par_ciu):
+-- UPDATE rentas.ren_cuenta SET idprov = '2360003540001' WHERE tipo = 'iva';
+SELECT tipo, cuenta, ccuenta, idprov FROM rentas.ren_cuenta WHERE tipo = 'iva';
 -- debe decir: UPDATE 1   (si dice UPDATE 0, la fila no existe:)
 -- INSERT INTO rentas.ren_cuenta (tipo, cuenta, ccuenta, partida, sesion, idprov)
 --      VALUES ('iva', '113.81.02', '213.81.01', '-', 'jasapas', '2360003540001');

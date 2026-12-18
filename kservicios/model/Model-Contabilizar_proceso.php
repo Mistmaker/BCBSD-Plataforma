@@ -295,8 +295,10 @@ class proceso{
           // IVA (capacitaciones): IVA por cobrar al debe, IVA por pagar al haber
           if ($total_iva > 0) {
               $civa = $this->cuenta_iva();
-              $this->agregar_detalle($idasiento,$civa['cuenta'],'-',round($total_iva,2),'0.00',$id_periodo,$anio,$mes);
-              $this->agregar_detalle($idasiento,$civa['ccuenta'],'-','0.00',round($total_iva,2),$id_periodo,$anio,$mes);
+              $d1 = $this->agregar_detalle($idasiento,$civa['cuenta'],'-',round($total_iva,2),'0.00',$id_periodo,$anio,$mes);
+              $this->aux_iva($fecha,$idasiento,$d1,$civa['cuenta'],round($total_iva,2),'0.00','cxcobrar','Emision IVA de ingresos dia: '.$fecha.' usuario: '.$cajero);
+              $d2 = $this->agregar_detalle($idasiento,$civa['ccuenta'],'-','0.00',round($total_iva,2),$id_periodo,$anio,$mes);
+              $this->aux_iva($fecha,$idasiento,$d2,$civa['ccuenta'],'0.00',round($total_iva,2),'cxpagar','Emision IVA de ingresos dia: '.$fecha.' usuario: '.$cajero);
           }
  	
 								
@@ -351,7 +353,8 @@ class proceso{
       // IVA cobrado (capacitaciones): se cancela el IVA por cobrar de la emisión
       if ($total_iva_pago > 0) {
           $civa = $this->cuenta_iva();
-          $this->agregar_detalle($idasiento,$civa['cuenta'],'-','0.00',round($total_iva_pago,2),$id_periodo,$anio,$mes);
+          $d1 = $this->agregar_detalle($idasiento,$civa['cuenta'],'-','0.00',round($total_iva_pago,2),$id_periodo,$anio,$mes);
+          $this->aux_iva($fecha,$idasiento,$d1,$civa['cuenta'],'0.00',round($total_iva_pago,2),'cxcobrar','Recaudacion IVA de ingresos dia: '.$fecha.' usuario: '.$cajero);
           $total = $total + round($total_iva_pago,2);
       }
 
@@ -651,7 +654,25 @@ class proceso{
         if (strlen($cuenta) < 5 || strlen($ccuenta) < 5) {
             return false;
         }
-        return array('cuenta' => $cuenta, 'ccuenta' => $ccuenta);
+        $idprov = trim($c['idprov']);
+        if (strlen($idprov) < 10) {
+            $idprov = $this->ruc;
+        }
+        return array('cuenta' => $cuenta, 'ccuenta' => $ccuenta, 'idprov' => $idprov);
+    }
+
+    /*
+    Auxiliar (beneficiario) de las lineas de IVA: la aprobacion del asiento lo exige
+    en las cuentas marcadas con auxiliar en el plan de cuentas (113.81.02, 213.81.01).
+    */
+    function aux_iva($fecha, $idasiento, $id_asiento_d, $cuenta, $debe, $haber, $tipo, $detalle){
+        $plan = $this->_cuenta_seleccion($cuenta);
+        if (trim($plan['aux']) != 'S') {
+            return;
+        }
+        $civa = $this->cuenta_iva();
+        $this->saldos->_aux_contable_bancos($fecha,$idasiento,$id_asiento_d,$detalle,$cuenta,$civa['idprov'],
+                                            $debe,$haber,0,'N','0',$tipo,'0');
     }
 
     function mensaje_sin_cuenta_iva($iva){

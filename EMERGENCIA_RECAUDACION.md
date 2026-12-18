@@ -14,6 +14,10 @@ PHP 5.6 y 7.4, y probado en PHP 7.4 con los modelos originales contra PostgreSQL
 | `reportes/inventarios-factura.php` | Cierre de caja de especies: valores reales y especies pendientes |
 | `reportes/reporteDiarioEspecie.php` | Cierre de caja: ya no `cantidad × 3`; aviso de especies sin envío a pago |
 
+**Auxiliares (beneficiario).** La aprobación del asiento exige auxiliar en las cuentas marcadas así en el plan de
+cuentas (113.81.02 y 213.81.01). El proceso registra el auxiliar de cada línea de IVA con el beneficiario de
+`rentas.ren_cuenta` tipo `iva` (columna `idprov`; si está vacía, el RUC institucional).
+
 ## Base de datos
 
 `sql/2026-12_emergencia_recaudacion.sql`, en orden:
