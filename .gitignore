@@ -26,6 +26,8 @@ kconfig/config.local.php
 *.key
 # Respaldos y volcados de base de datos
 *.sql
+# ...excepto los scripts de migración del proyecto (sql/), que sí son código
+!sql/*.sql
 *.bak
 *.dump
 
