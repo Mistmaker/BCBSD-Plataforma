@@ -211,6 +211,11 @@
     }
 
     /* ---------- ventana de nuevo ingreso ---------- */
+    // La ventana (con su campo de clave) se agrega a la página SOLO cuando la
+    // sesión vence, y va dentro de su propio <form>. Si estuviera siempre en la
+    // página, el gestor de contraseñas del navegador la tomaría por un ingreso y
+    // ofrecería usuario y clave en otros campos sueltos, como el buscador de las
+    // tablas (DataTables).
     var fondo = el('div', 'position:fixed;inset:0;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.45);z-index:2147483001;display:none');
     var caja  = el('div', 'position:absolute;left:50%;top:18%;transform:translateX(-50%);width:360px;max-width:92%;background:#fff;' +
         'border-radius:8px;padding:20px 22px;font:14px/1.45 Segoe UI,Arial,sans-serif;color:#333;box-shadow:0 10px 40px rgba(0,0,0,.3)');
@@ -219,19 +224,31 @@
         'no perderá lo que tiene en esta página.');
     var usuario = el('input', 'width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px;border:1px solid #ccc;border-radius:4px;background:#f5f5f5');
     usuario.type = 'text'; usuario.readOnly = true; usuario.value = LOGIN;
+    usuario.name = 'username'; usuario.autocomplete = 'username';
     var clave = el('input', 'width:100%;box-sizing:border-box;margin-bottom:8px;padding:7px;border:1px solid #ccc;border-radius:4px');
-    clave.type = 'password'; clave.placeholder = 'Clave'; clave.autocomplete = 'current-password'; clave.id = 'kSesionClave';
+    clave.type = 'password'; clave.placeholder = 'Clave'; clave.autocomplete = 'current-password'; clave.id = 'kSesionClave'; clave.name = 'password';
     var error = el('div', 'color:#b94a48;min-height:18px;margin-bottom:6px');
     var btn = el('button', 'width:100%;background:#337ab7;color:#fff;border:0;border-radius:4px;padding:8px;cursor:pointer;font:inherit', 'Continuar');
-    btn.id = 'kSesionContinuar'; btn.type = 'button'; error.id = 'kSesionError'; fondo.id = 'kSesionVentana';
+    btn.id = 'kSesionContinuar'; btn.type = 'submit'; error.id = 'kSesionError'; fondo.id = 'kSesionVentana';
     var otro = el('a', 'display:block;margin-top:10px;font-size:12px;color:#666', 'Ingresar con otro usuario (se abrirá la pantalla de inicio)');
     otro.href = BASE + 'kadmin/view/login'; otro.target = '_blank'; otro.rel = 'noopener';
-    [titulo, texto, usuario, clave, error, btn, otro].forEach(function (n) { caja.appendChild(n); });
+    var form = el('form', 'margin:0');
+    form.id = 'kSesionForm'; form.setAttribute('autocomplete', 'on');
+    form.onsubmit = function (e) { if (e && e.preventDefault) { e.preventDefault(); } ingresar(); return false; };
+    [usuario, clave, error, btn].forEach(function (n) { form.appendChild(n); });
+    [titulo, texto, form, otro].forEach(function (n) { caja.appendChild(n); });
     fondo.appendChild(caja);
+
+    function ocultarModal() {
+        fondo.style.display = 'none';
+        clave.value = '';
+        if (fondo.parentNode) { fondo.parentNode.removeChild(fondo); }
+    }
 
     function mostrarModal() {
         expirada = true;
         barra.style.display = 'none';
+        if (!fondo.parentNode && document.body) { document.body.appendChild(fondo); }
         if (fondo.style.display !== 'block') {
             error.textContent = '';
             clave.value = '';
@@ -247,8 +264,7 @@
             btn.disabled = false; btn.textContent = 'Continuar';
             if (d && d.ok) {
                 expirada = false;
-                fondo.style.display = 'none';
-                clave.value = '';
+                ocultarModal();
                 restante = MINUTOS * 60;
                 reenviarPendientes();
             } else {
@@ -257,8 +273,6 @@
             }
         });
     }
-    btn.onclick = ingresar;
-    clave.onkeydown = function (e) { if ((e.key || e.keyCode) === 'Enter' || e.keyCode === 13) { ingresar(); } };
 
     /* ---------- reenvío de operaciones que fallaron por la sesión ---------- */
     function reenviarPendientes() {
@@ -304,7 +318,7 @@
             if (!d) { return; }
             if (!d.activa) { mostrarModal(); return; }
             restante = d.restante;
-            if (expirada) { expirada = false; fondo.style.display = 'none'; } // ingresó en otra pestaña
+            if (expirada) { expirada = false; ocultarModal(); } // ingresó en otra pestaña
         });
     }
 
@@ -322,7 +336,6 @@
 
     function iniciar() {
         document.body.appendChild(barra);
-        document.body.appendChild(fondo);
         enganchar();
         consultar();
         setInterval(consultar, 60000);
